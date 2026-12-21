@@ -401,6 +401,8 @@ export async function* runAgent(
       // marker in step 0 and another in step 1 yields exactly two
       // `marker_seen` events because each iteration redeclares these.
       let accumulatedText = '';
+      // The chat store replaces its content with each cumulative stream snapshot.
+      let latestVisibleContent = '';
       let markerSeenThisStep = false;
       // Per-step generation metrics (post-hoc display in chip / preview
       // footer). Counts streaming `token` events that carry tool_calls
@@ -449,6 +451,7 @@ export async function* runAgent(
             }
             if (delta.content) {
               accumulatedText += delta.content;
+              latestVisibleContent = delta.content;
               // Forced final has no tools, so a marker-shaped string in the
               // answer must not flip the UI into tool-call mode.
               if (
@@ -532,11 +535,20 @@ export async function* runAgent(
         const footer = sourceFooter(explicitSources, readSources, researchRequested);
         const warning = finishedResult?.context_full || finishedResult?.truncated || finishedResult?.stopped_limit
           ? '\n\n[Respuesta limitada por el contexto o la generación.]' : '';
-        if (footer || warning) {
+        const answer = finishedResult?.content?.trim()
+          ? finishedResult.content
+          : latestVisibleContent;
+        if (footer || warning || !answer.trim()) {
           const extra = warning + footer;
-          yield {type: 'token', delta: {content: extra}};
+          const visibleAnswer = answer.trim()
+            ? answer
+            : 'No se generó una respuesta de texto. Revisa las fuentes o vuelve a intentarlo.';
+          const content = visibleAnswer + extra;
+          // The hook expects a full snapshot, not an incremental suffix.
+          // Sending only extra would overwrite the answer in the chat store.
+          yield {type: 'token', delta: {content}};
           if (finishedResult) {
-            lastResult = {...finishedResult, content: finishedResult.content + extra, text: finishedResult.text + extra};
+            lastResult = {...finishedResult, content, text: (answer.trim() ? finishedResult.text || answer : visibleAnswer) + extra};
           }
         }
       }

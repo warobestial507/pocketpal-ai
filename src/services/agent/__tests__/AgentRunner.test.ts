@@ -146,6 +146,32 @@ describe('runAgent', () => {
     const last = events[events.length - 1];
     expect(last).toMatchObject({type: 'run_finished', result: {finalResult: {content: expect.stringContaining('https://other.com/c> — página leída')}}});
     expect(last).toMatchObject({result: {finalResult: {content: expect.stringContaining('Respuesta limitada')}}});
+    const tokens = events.filter(e => e.type === 'token');
+    // The UI replaces each prior snapshot, so the last one must contain both.
+    expect(tokens[tokens.length - 1]).toMatchObject({delta: {content: expect.stringMatching(/^Resumen[\s\S]*Fuentes recuperadas/)}});
+  });
+
+  it.each(['', 'Respuesta completa'])('preserves streamed answer with final content %s', async finalContent => {
+    const engine = makeScriptedEngine({scripts: [{
+      tokens: [{content: 'Respuesta'}, {content: 'Respuesta completa'}],
+      result: {text: finalContent, content: finalContent},
+    }]});
+    const search = makeTalent('web_search', () => ({
+      type: 'search', query: 'query', summary: 'Evidence',
+      results: [{url: 'https://example.com/', title: 'Example', snippet: 'Evidence'}],
+    }));
+    const events = await collect(runAgent({
+      engine, initialParams: {...baseParams, messages: [{role: 'user', content: '/web query'}]},
+      allowedTalentNames: ['web_search'], talentLookup: () => search,
+      messageId: 'msg', triggerMarkers: [],
+    }));
+    const tokens = events.filter(e => e.type === 'token');
+    expect(tokens[tokens.length - 1]).toMatchObject({
+      delta: {content: expect.stringMatching(/^Respuesta completa[\s\S]*https:\/\/example.com\//)},
+    });
+    expect(events[events.length - 1]).toMatchObject({
+      result: {finalResult: {content: expect.stringMatching(/^Respuesta completa[\s\S]*Fuentes recuperadas/)}},
+    });
   });
 
   it('returns exact calculation without model generation', async () => {
