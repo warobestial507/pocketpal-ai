@@ -52,6 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           VARIANTS=$(node scripts/verify-android-payload.js --print-variants)
+          VARIANTS=${VARIANTS%,rnllama_x86_64}
           echo "Declared allowlist: $VARIANTS"
           echo "ORG_GRADLE_PROJECT_rnllamaVariants=$VARIANTS" >> "$GITHUB_ENV"
 
@@ -127,7 +128,7 @@ jobs:
         run: yarn test --coverage=false --runInBand src/services/search/providers/__tests__/searxng.test.ts src/services/search/__tests__/index.test.ts
       - name: Build standalone Android APK
         working-directory: android
-        run: ./gradlew assembleProdRelease
+        run: ./gradlew assembleProdRelease --console=plain --info
       - name: Upload standalone APK
         uses: actions/upload-artifact@v4
         with:
