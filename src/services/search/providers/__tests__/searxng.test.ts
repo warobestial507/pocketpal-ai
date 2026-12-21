@@ -58,7 +58,15 @@ describe('SearXNG', () => {
   });
 
   it('does not use a hosted page reader', async () => {
-    await expect(new SearxngProvider(() => '').read()).rejects.toThrow('Full-page reading');
-    expect(global.fetch).not.toHaveBeenCalled();
+    (global.fetch as jest.Mock).mockResolvedValue({ok: true, text: async () => JSON.stringify({title: 'Local', text: 'Article'})});
+    const provider = new SearxngProvider(() => 'http://192.168.1.100:8081');
+    expect(await provider.read('https://example.com/article')).toEqual({url: 'https://example.com/article', title: 'Local', text: 'Article'});
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(global.fetch).toHaveBeenCalledWith('http://192.168.1.100:8081/read', expect.objectContaining({
+      method: 'POST', body: JSON.stringify({url: 'https://example.com/article'}),
+    }));
+    (global.fetch as jest.Mock).mockResolvedValue({ok: false, status: 404});
+    await expect(provider.read('https://example.com/article')).rejects.toThrow('404');
+    expect(global.fetch).toHaveBeenCalledTimes(2);
   });
 });

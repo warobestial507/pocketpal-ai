@@ -15,6 +15,15 @@ describe('explicit tool commands', () => {
       name: 'web_search', args: {query: 'Proxmox'},
     });
   });
+  it('handles research and clear natural requests without treating conversations or dates as commands', () => {
+    expect(explicitToolCommand('/research es semana noticias Panamá')).toEqual({
+      name: 'web_search', args: {query: 'Panamá', language: 'es', time_range: 'week', category: 'news'}, research: true,
+    });
+    expect(explicitToolCommand('Busca en internet Proxmox')).toEqual({name: 'web_search', args: {query: 'Proxmox'}});
+    expect(explicitToolCommand('2026-12-20')).toBeUndefined();
+    expect(explicitToolCommand('Calcular el consumo en casa')).toBeUndefined();
+    expect(explicitToolCommand('16 - 6 - 5')).toEqual({name: 'calculate', args: {expression: '16 - 6 - 5'}});
+  });
   it('accepts bounded arithmetic but not code', () => {
     expect(explicitToolCommand('/calc 16 - 6 - 5')).toEqual({
       name: 'calculate', args: {expression: '16 - 6 - 5'},

@@ -7,6 +7,8 @@ import type {ChatMessage} from '../../utils/types';
 import type {AgentToolCall, AgentToolOutcome} from '../../utils/types';
 import {stopQuietly} from '../../utils/stopQuietly';
 import {explicitToolCommand} from './explicitToolCommand';
+import {researchTargets, sourceFooter} from './searchSources';
+import type {WebSearchResultItem} from '../talents/types';
 
 import type {
   AgentEvent,
@@ -293,6 +295,9 @@ export async function* runAgent(
   let messages = initialParams.messages;
   let turn = 0;
   let forceFinal = false;
+  let explicitSources: WebSearchResultItem[] = [];
+  const readSources = new Set<string>();
+  let researchRequested = false;
   // Holds the engine's CompletionResult after each turn finishes.
   // Mutated from inside the streaming-bridge `.then` handler (the
   // `as CompletionResult | null` cast is a TS hint so that the
@@ -310,6 +315,7 @@ export async function* runAgent(
       ? explicitToolCommand(latest.content)
       : undefined;
     if (command && !signal?.aborted && maxTurns > 0) {
+      researchRequested = command.name === 'web_search' && command.research === true;
       const call: AgentToolCall = {
         id: `explicit_${callIdSeed}`,
         type: 'function',
@@ -340,6 +346,40 @@ export async function* runAgent(
       if (!signal?.aborted) {
         messages = buildNextTurnMessages(messages, '', [call], [outcome]);
         turn += 1;
+        if (outcome.result.type === 'search') {
+          explicitSources = outcome.result.results;
+        }
+        // At most two source pages, selected by distinct hostnames, and
+        // only if the user explicitly requested research and enabled read_url.
+        if (researchRequested && allowedTalentNames.includes('read_url') && turn < maxTurns) {
+          const targets = researchTargets(explicitSources);
+          if (targets.length > 0 && !signal?.aborted) {
+            const reads: AgentToolCall[] = targets.map((url, i) => ({
+              id: `explicit_read_${callIdSeed}_${i}`,
+              type: 'function',
+              function: {name: 'read_url', arguments: JSON.stringify({url})},
+            }));
+            yield {type: 'step_started', turn, isFollowUp: true};
+            yield {type: 'step_finished', turn, toolCalls: reads};
+            for (const read of reads) {
+              yield {type: 'tool_call_started', call: read};
+            }
+            const jobs = reads.map(read => toolController.signal.aborted
+              ? Promise.resolve(cancelledOutcome(read))
+              : executeOne(read, allowedTalentNames, talentLookup, toolController.signal));
+            started.push(...jobs);
+            const outcomes = await Promise.all(jobs);
+            for (let i = 0; i < outcomes.length; i++) {
+              const result = outcomes[i];
+              if (result.result.type === 'text') {
+                readSources.add(targets[i]);
+              }
+              yield {type: 'tool_call_finished', outcome: result};
+            }
+            messages = buildNextTurnMessages(messages, '', reads, outcomes);
+            turn += 1;
+          }
+        }
         // The command already obtained evidence. Give the model one
         // text-only closing turn (no loops, even if it emits tool markers).
         forceFinal = true;
@@ -488,6 +528,18 @@ export async function* runAgent(
             }))
           : callsWithoutMetrics;
 
+      if (isForcedFinal && explicitSources.length && !signal?.aborted) {
+        const footer = sourceFooter(explicitSources, readSources, researchRequested);
+        const warning = finishedResult?.context_full || finishedResult?.truncated || finishedResult?.stopped_limit
+          ? '\n\n[Respuesta limitada por el contexto o la generación.]' : '';
+        if (footer || warning) {
+          const extra = warning + footer;
+          yield {type: 'token', delta: {content: extra}};
+          if (finishedResult) {
+            lastResult = {...finishedResult, content: finishedResult.content + extra, text: finishedResult.text + extra};
+          }
+        }
+      }
       yield {type: 'step_finished', turn, toolCalls: calls};
 
       if (isForcedFinal) {

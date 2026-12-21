@@ -126,6 +126,28 @@ describe('runAgent', () => {
     expect(params.tools).toBeUndefined();
   });
 
+  it('research reads two distinct hosts and appends real sources even at generation limit', async () => {
+    const engine = makeScriptedEngine({scripts: [{tokens: [{content: 'Resumen'}], result: {text: 'Resumen', content: 'Resumen', stopped_limit: 1}}]});
+    const hits = ['https://example.com/a', 'https://www.example.com/b', 'https://other.com/c'].map(url => ({url, title: url, snippet: 'Text'}));
+    const search = makeTalent('web_search', () => ({type: 'search', query: 'Panamá', results: hits, summary: 'Search results'}));
+    const seen: string[] = [];
+    const read = makeTalent('read_url', args => {
+      seen.push(args.url);
+      return {type: 'text', summary: 'Page content'};
+    });
+    const events = await collect(runAgent({
+      engine, initialParams: {...baseParams, messages: [{role: 'user', content: '/research Panamá'}]},
+      allowedTalentNames: ['web_search', 'read_url'],
+      talentLookup: name => name === 'web_search' ? search : read,
+      messageId: 'msg', triggerMarkers: [],
+    }));
+    expect(seen).toEqual(['https://example.com/a', 'https://other.com/c']);
+    expect(engine.completion).toHaveBeenCalledTimes(1);
+    const last = events[events.length - 1];
+    expect(last).toMatchObject({type: 'run_finished', result: {finalResult: {content: expect.stringContaining('https://other.com/c> — página leída')}}});
+    expect(last).toMatchObject({result: {finalResult: {content: expect.stringContaining('Respuesta limitada')}}});
+  });
+
   it('returns exact calculation without model generation', async () => {
     const engine = makeScriptedEngine({scripts: []});
     const calc = makeTalent('calculate', () => ({type: 'text', summary: '16 - 6 - 5 = 5'}));

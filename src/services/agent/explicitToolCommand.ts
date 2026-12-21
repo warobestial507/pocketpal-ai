@@ -1,18 +1,19 @@
 /** Only an explicit request starts a network lookup before model inference.
  * Normal chat messages (and previous turns) never trigger this path. */
 export function explicitToolCommand(text: unknown):
-  | {name: 'web_search'; args: {query: string; language?: string; time_range?: string; category?: string}}
+  | {name: 'web_search'; args: {query: string; language?: string; time_range?: string; category?: string}; research?: boolean}
   | {name: 'calculate'; args: {expression: string}}
   | undefined {
   if (typeof text !== 'string') {
     return undefined;
   }
   const input = text.trim();
-  const calc = input.match(/^\/calc\s+([\s\S]+)$/i);
+  const calc = input.match(/^(?:\/calc\s+|calcula\s*:?[ \t]*)([\s\S]+)$/i) ?? (/[+*/%^()]|\s-\s/.test(input) ? [input, input] : null);
   if (calc && /^[\d\s()+*/.%^eE-]{1,160}$/.test(calc[1])) {
     return {name: 'calculate', args: {expression: calc[1].trim()}};
   }
-  const web = input.match(/^(?:\/web\s+|busca en internet\s*:\s*)([\s\S]+)$/i);
+  const research = /^\/research\s+/i.test(input);
+  const web = input.match(/^(?:\/web\s+|\/research\s+|(?:busca|investiga|consulta) en (?:internet|la web)(?:\s*:\s*|\s+))([\s\S]+)$/i);
   if (!web) {
     return undefined;
   }
@@ -39,5 +40,5 @@ export function explicitToolCommand(text: unknown):
     return undefined;
   }
   args.query = query;
-  return {name: 'web_search', args};
+  return research ? {name: 'web_search', args, research: true} : {name: 'web_search', args};
 }

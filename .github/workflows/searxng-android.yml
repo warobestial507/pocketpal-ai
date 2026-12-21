@@ -124,6 +124,10 @@ jobs:
           GOOGLE_WEB_CLIENT_ID=dummy-web-client-id.apps.googleusercontent.com
           EOL
 
+      - name: Run local reader security tests
+        working-directory: tools/local-reader
+        run: python3 -m unittest -v test_gateway.py
+
       - name: Run SearXNG adapter tests
         run: yarn test --coverage=false --runInBand src/services/search/providers/__tests__/searxng.test.ts src/services/search/__tests__/index.test.ts src/services/agent/__tests__/explicitToolCommand.test.ts src/services/agent/__tests__/AgentRunner.test.ts src/services/talents/__tests__/WebSearchEngine.test.ts
       - name: Build standalone Android APK

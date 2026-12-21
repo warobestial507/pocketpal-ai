@@ -83,8 +83,17 @@ export class SearxngProvider implements SearchProvider {
     return hits;
   }
 
-  /** Explicitly prevent the default hosted page reader from receiving URLs. */
-  async read(): Promise<PageContent> {
-    throw new Error('Full-page reading is unavailable with SearXNG. Use web_search for snippets and source links.');
+  /** Same configured origin; never fall back to any externally hosted reader. */
+  async read(url: string, signal?: AbortSignal): Promise<PageContent> {
+    const base = normalizeSearxngURL(this.getURL());
+    const data = await fetchJson<Partial<PageContent>>(
+      `${base}/read`,
+      {method: 'POST', headers: {Accept: 'application/json', 'Content-Type': 'application/json'}, body: JSON.stringify({url}), signal},
+      {timeoutMs: 35000},
+    );
+    if (typeof data?.text !== 'string' || !data.text.trim()) {
+      throw new Error('No readable content returned by the local reader');
+    }
+    return {url, text: data.text.slice(0, 60000), title: typeof data.title === 'string' ? data.title.slice(0, 300) : undefined};
   }
 }

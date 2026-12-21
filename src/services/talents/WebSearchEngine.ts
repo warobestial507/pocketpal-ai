@@ -175,7 +175,7 @@ export class WebSearchEngine implements TalentEngine {
       `Today's date is ${today}. You can search the web with web_search${readUrl}. ` +
       `For time-sensitive or factual questions, search first; usually one or two searches suffice — ` +
       `you have a budget of ${budget} tool calls. Answer using the facts in the results and cite ` +
-      'source URLs. If the results do not contain the answer, say so rather than guessing.'
+      'only source URLs that actually occur in the results. Keep the reply concise; distinguish dates, facts and uncertainty. Never invent a source. If the results do not contain the answer, say so rather than guessing.'
     );
   }
 
