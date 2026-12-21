@@ -10,6 +10,7 @@ describe('createSearchProvider', () => {
       'firecrawl',
       'parallel',
       'you',
+      'searxng',
     ];
     for (const id of ids) {
       expect(createSearchProvider(id, () => 'k').id).toBe(id);

@@ -1473,10 +1473,16 @@ export const SettingsScreen: React.FC = observer(() => {
                 <View style={styles.switchContainer}>
                   <View style={styles.textContainer}>
                     <Text variant="titleMedium" style={styles.textLabel}>
-                      {l10n.settings.internetSearch.keyLabel}
+                      {activeSearchProviderId === 'searxng'
+                        ? 'Server URL'
+                        : l10n.settings.internetSearch.keyLabel}
                     </Text>
                     <Text variant="labelSmall" style={styles.textDescription}>
-                      {searchProviderStore.hasKey(activeSearchProviderId)
+                      {activeSearchProviderId === 'searxng'
+                        ? (searchProviderStore.hasKey(activeSearchProviderId)
+                          ? 'SearXNG server configured. No API key needed.'
+                          : 'Enter your self-hosted SearXNG address.')
+                        : searchProviderStore.hasKey(activeSearchProviderId)
                         ? t(l10n.settings.internetSearch.keyIsSet, {
                             provider:
                               activeSearchProvider?.label ??
@@ -1508,7 +1514,9 @@ export const SettingsScreen: React.FC = observer(() => {
                     disabled={!searchHasConsent}
                     onPress={() => setShowSearchKeySheet(true)}
                     style={styles.menuButton}>
-                    {searchProviderStore.hasKey(activeSearchProviderId)
+                    {activeSearchProviderId === 'searxng'
+                      ? (searchProviderStore.hasKey(activeSearchProviderId) ? 'Edit URL' : 'Set URL')
+                      : searchProviderStore.hasKey(activeSearchProviderId)
                       ? l10n.settings.internetSearch.updateKeyButton
                       : l10n.settings.internetSearch.setKeyButton}
                   </Button>

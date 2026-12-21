@@ -26,6 +26,7 @@ export const SEARCH_PROVIDERS: SearchProviderMeta[] = [
   {id: 'exa', label: 'Exa', selectable: true},
   {id: 'firecrawl', label: 'Firecrawl', selectable: true},
   {id: 'you', label: 'You.com', selectable: true, requiresKey: false},
+  {id: 'searxng', label: 'SearXNG (self-hosted)', selectable: true},
   {id: 'parallel', label: 'Parallel', selectable: false},
 ];
 

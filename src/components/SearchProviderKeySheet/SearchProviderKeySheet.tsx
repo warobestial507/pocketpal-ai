@@ -17,6 +17,7 @@ import {EyeIcon, EyeOffIcon} from '../../assets/icons';
 import type {SearchProviderId} from '../../services/search/types';
 
 import {createStyles} from './styles';
+import {normalizeSearxngURL} from '../../services/search/providers/searxng';
 
 interface SearchProviderKeySheetProps {
   isVisible: boolean;
@@ -31,6 +32,10 @@ export const SearchProviderKeySheet: React.FC<SearchProviderKeySheetProps> =
     const l10n = useContext(L10nContext);
     const styles = createStyles(theme);
     const strings = l10n.settings.internetSearch;
+    const isSearxng = providerId === 'searxng';
+    const fieldLabel = isSearxng
+      ? 'SearXNG server URL'
+      : t(strings.keyLabel, {provider: providerLabel});
 
     const [key, setKey] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -48,9 +53,18 @@ export const SearchProviderKeySheet: React.FC<SearchProviderKeySheetProps> =
       if (!key.trim()) {
         return;
       }
+      let value = key.trim();
+      if (isSearxng) {
+        try {
+          value = normalizeSearxngURL(value);
+        } catch {
+          setShowError(true);
+          return;
+        }
+      }
       setIsSubmitting(true);
       try {
-        const ok = await searchProviderStore.setKey(providerId, key.trim());
+        const ok = await searchProviderStore.setKey(providerId, value);
         if (ok) {
           onDismiss();
         } else {
@@ -83,24 +97,30 @@ export const SearchProviderKeySheet: React.FC<SearchProviderKeySheetProps> =
         <Sheet
           isVisible={isVisible}
           onClose={onDismiss}
-          title={t(strings.keyLabel, {provider: providerLabel})}
+          title={fieldLabel}
           snapPoints={['50%']}>
           <Sheet.ScrollView contentContainerStyle={styles.container}>
-            <Text style={styles.description}>{strings.description}</Text>
+            <Text style={styles.description}>
+              {isSearxng
+                ? 'Enter your SearXNG base URL. JSON output must be enabled. No API key is needed; queries go to your instance and its search engines. Full-page reading is disabled to avoid the external reader.'
+                : strings.description}
+            </Text>
             <TextInput
               testID="search-provider-key-input"
-              label={t(strings.keyLabel, {provider: providerLabel})}
+              label={fieldLabel}
               value={key}
               onChangeText={setKey}
-              placeholder={t(strings.keyInputPlaceholder, {
-                provider: providerLabel,
-              })}
+              placeholder={
+                isSearxng
+                  ? 'http://192.168.1.100:8080'
+                  : t(strings.keyInputPlaceholder, {provider: providerLabel})
+              }
               autoCapitalize="none"
               autoCorrect={false}
               spellCheck={false}
-              secureTextEntry={secureTextEntry}
+              secureTextEntry={!isSearxng && secureTextEntry}
               right={
-                <PaperTextInput.Icon
+                isSearxng ? undefined : <PaperTextInput.Icon
                   testID="search-provider-key-input-icon"
                   accessibilityLabel={
                     secureTextEntry
@@ -129,7 +149,7 @@ export const SearchProviderKeySheet: React.FC<SearchProviderKeySheetProps> =
                   loading={isResetting}
                   disabled={isSubmitting || isResetting}
                   style={styles.resetButton}>
-                  {strings.clearKeyButton}
+                  {isSearxng ? 'Clear URL' : strings.clearKeyButton}
                 </Button>
               )}
               <Button
@@ -139,7 +159,7 @@ export const SearchProviderKeySheet: React.FC<SearchProviderKeySheetProps> =
                 loading={isSubmitting}
                 disabled={isSubmitting || isResetting || !key.trim()}
                 style={styles.saveButton}>
-                {strings.setKeyButton}
+                {isSearxng ? 'Save URL' : strings.setKeyButton}
               </Button>
             </View>
           </Sheet.Actions>
@@ -154,7 +174,7 @@ export const SearchProviderKeySheet: React.FC<SearchProviderKeySheetProps> =
               label: l10n.common.dismiss,
               onPress: () => setShowError(false),
             }}>
-            {strings.keyUpdateError}
+            {isSearxng ? 'Invalid URL or unable to save. Use an HTTP(S) base URL.' : strings.keyUpdateError}
           </Snackbar>
         </Sheet>
       </>
