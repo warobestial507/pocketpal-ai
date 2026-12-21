@@ -51,6 +51,7 @@ export interface SystemPromptContext {
 
 export interface TalentExecuteContext {
   signal: AbortSignal;
+  researchQuery?: string;
 }
 
 export interface TalentEngine {

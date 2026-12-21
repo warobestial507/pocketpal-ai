@@ -1,5 +1,5 @@
 import React, {useContext} from 'react';
-import {Alert, Keyboard, View} from 'react-native';
+import {Alert, Keyboard, View, Platform} from 'react-native';
 
 import {observer} from 'mobx-react';
 import {Icon, IconButton, useTheme} from 'react-native-paper';
@@ -24,6 +24,7 @@ import {chatSessionStore, modelStore, uiStore} from '../../store';
 import {L10nContext} from '../../utils';
 import {Model, ModelOrigin} from '../../utils/types';
 import {t} from '../../locales';
+import {shareConversation} from '../../utils/answerExport';
 import {importChatSessions} from '../../utils/importUtils';
 import {
   exportChatSession,
@@ -257,6 +258,20 @@ export const HeaderRight: React.FC = observer(() => {
               onPress={onPressExportCurrentSessionAsMarkdown}
               label={l10n.components.headerRight.exportCurrentSessionMarkdown}
             />,
+            <Menu.Item
+              disabled={!session?.id}
+              key="export-current-txt"
+              onPress={() => { closeMenu(); if (session?.id) void shareConversation(session.id, 'txt'); }}
+              label="Chat – TXT"
+            />,
+            ...(Platform.OS === 'android' ? [
+              <Menu.Item
+                disabled={!session?.id}
+                key="export-current-pdf"
+                onPress={() => { closeMenu(); if (session?.id) void shareConversation(session.id, 'pdf'); }}
+                label="Chat – PDF"
+              />,
+            ] : []),
             <Menu.Item
               key="export-all"
               onPress={onPressExportAllSessions}

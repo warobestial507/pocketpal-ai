@@ -12,7 +12,7 @@ export function explicitToolCommand(text: unknown):
   if (calc && /^[\d\s()+*/.%^eE-]{1,160}$/.test(calc[1])) {
     return {name: 'calculate', args: {expression: calc[1].trim()}};
   }
-  const research = /^\/research\s+/i.test(input);
+  const research = /^(?:\/research\s+|investiga en (?:internet|la web)(?:\s*:|\s+))/i.test(input);
   const web = input.match(/^(?:\/web\s+|\/research\s+|(?:busca|investiga|consulta) en (?:internet|la web)(?:\s*:\s*|\s+))([\s\S]+)$/i);
   if (!web) {
     return undefined;

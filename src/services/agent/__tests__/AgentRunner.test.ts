@@ -99,6 +99,25 @@ async function collect(iter: AsyncIterable<AgentEvent>): Promise<AgentEvent[]> {
 }
 
 describe('runAgent', () => {
+  it('stops repeated visible content and preserves the bounded answer', async () => {
+    const phrase = 'The same sentence repeats over and over without adding any new information. ';
+    const repeated = phrase.repeat(4);
+    const engine = makeScriptedEngine({scripts: [{
+      tokens: [{content: phrase}, {content: repeated}, {content: repeated + 'ignored'}],
+      result: {text: repeated, content: repeated},
+    }]});
+    const events = await collect(runAgent({
+      engine, initialParams: baseParams, allowedTalentNames: [],
+      talentLookup: () => undefined, messageId: 'msg', triggerMarkers: [],
+    }));
+    expect(engine.stopCompletion).toHaveBeenCalledTimes(1);
+    const last = events[events.length - 1];
+    expect(last).toMatchObject({type: 'run_finished', result: {finalResult: {
+      content: expect.stringContaining('Generación detenida por repetición'),
+    }}});
+    expect((last as any).result.finalResult.content.length).toBeLessThan(repeated.length);
+  });
+
   it('runs an explicit web command before any model generation', async () => {
     const engine = makeScriptedEngine({
       scripts: [{tokens: [{content: '9.3'}], result: {text: '9.3', content: '9.3'}}],

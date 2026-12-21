@@ -88,8 +88,8 @@ android {
         applicationId "com.pocketpalai.searxng"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 166
-        versionName "1.25.1-searxng-v4.1"
+        versionCode 167
+        versionName "1.25.1-searxng-v5"
         ndk {
             abiFilters "arm64-v8a"
         }

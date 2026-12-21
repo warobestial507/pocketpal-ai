@@ -75,6 +75,8 @@ import {
   UserContext,
   L10nContext,
 } from '../../utils';
+import {answerFormats, shareAnswer} from '../../utils/answerExport';
+import {derivedText} from '../../utils/chat';
 import {hasVideoCapability} from '../../utils/pal-capabilities';
 
 import {
@@ -763,6 +765,21 @@ export const ChatView = observer(
           },
           icon: () => <CopyIcon stroke={theme.colors.primary} />,
           disabled: false,
+        });
+      }
+
+      if (!isAuthor && selectedMessage.metadata?.copyable) {
+        baseItems.push({
+          label: 'Export / Exportar',
+          disabled: false,
+          submenu: answerFormats.map(format => ({
+            label: format.toUpperCase(),
+            onPress: () => {
+              const text = derivedText(selectedMessage);
+              handleMenuDismiss();
+              void shareAnswer(text, format);
+            },
+          })),
         });
       }
 

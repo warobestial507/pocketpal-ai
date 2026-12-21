@@ -1,4 +1,5 @@
 import type {WebSearchResultItem} from '../talents/types';
+import {researchTerms, relevance} from '../search/researchFocus';
 
 /** Only source URLs returned by the actual tool enter the source footer. */
 export function safeSourceUrl(value: string): string | undefined {
@@ -16,10 +17,12 @@ export function safeSourceUrl(value: string): string | undefined {
   }
 }
 
-export function researchTargets(hits: WebSearchResultItem[]): string[] {
+export function researchTargets(hits: WebSearchResultItem[], query = ''): string[] {
   const chosen: string[] = [];
   const domains = new Set<string>();
-  for (const hit of hits) {
+  const terms = researchTerms(query);
+  const ranked = [...hits].sort((a, b) => relevance(b.title + " " + b.snippet, terms) - relevance(a.title + " " + a.snippet, terms));
+  for (const hit of ranked) {
     const url = safeSourceUrl(hit.url);
     if (!url) {
       continue;
@@ -41,12 +44,20 @@ export function sourceFooter(
   read: ReadonlySet<string>,
   research: boolean,
 ): string {
-  const urls = Array.from(new Set(hits.map(hit => safeSourceUrl(hit.url)).filter((url): url is string => !!url)));
+  const unique = new Map<string, string>();
+  for (const hit of hits) {
+    const url = safeSourceUrl(hit.url);
+    if (!url) continue;
+    const parsed = new URL(url);
+    const key = parsed.protocol + '//' + parsed.host.replace(/^www\./, '') + parsed.pathname.replace(/\/$/, '') + parsed.search;
+    if (!unique.has(key) || read.has(url)) unique.set(key, url);
+  }
+  const urls = [...unique.values()];
   if (urls.length === 0) {
     return '';
   }
-  const lines = urls.map((url, i) => `${i + 1}. <${url}>${read.has(url) ? ' — página leída' : ' — resultado de búsqueda'}`);
+  const lines = urls.map((url, i) => `${i + 1}. <${url}>${read.has(url) ? ' — página leída (extractos)' : ' — resultado de búsqueda'}`);
   return '\n\n**Fuentes recuperadas por PocketPal (no equivalen a verificación independiente):**\n' +
     lines.join('\n') +
-    (research && read.size === 0 ? '\n\nNo se pudieron leer páginas completas; solo hay fragmentos de búsqueda.' : '');
+    (research && read.size === 0 ? '\n\nNo se pudieron recuperar páginas; solo hay fragmentos de búsqueda.' : '');
 }

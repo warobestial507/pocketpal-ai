@@ -8,6 +8,7 @@ import type {AgentToolCall, AgentToolOutcome} from '../../utils/types';
 import {stopQuietly} from '../../utils/stopQuietly';
 import {explicitToolCommand} from './explicitToolCommand';
 import {researchTargets, sourceFooter} from './searchSources';
+import {repeatedSuffixStart} from './loopDetector';
 import type {WebSearchResultItem} from '../talents/types';
 
 import type {
@@ -143,6 +144,7 @@ async function executeOne(
   allowedTalentNames: string[],
   talentLookup: (name: string) => ReturnType<AgentRunOptions['talentLookup']>,
   signal?: AbortSignal,
+  researchQuery?: string,
 ): Promise<AgentToolOutcome> {
   const fnName = call.function?.name ?? '';
   const callId = call.id;
@@ -185,7 +187,7 @@ async function executeOne(
 
   try {
     const toolResult = await (signal
-      ? handler.execute(parsedArgs, {signal})
+      ? handler.execute(parsedArgs, researchQuery ? {signal, researchQuery} : {signal})
       : handler.execute(parsedArgs));
     return {
       callId,
@@ -352,7 +354,7 @@ export async function* runAgent(
         // At most two source pages, selected by distinct hostnames, and
         // only if the user explicitly requested research and enabled read_url.
         if (researchRequested && allowedTalentNames.includes('read_url') && turn < maxTurns) {
-          const targets = researchTargets(explicitSources);
+          const targets = researchTargets(explicitSources, command.name === 'web_search' ? command.args.query : '');
           if (targets.length > 0 && !signal?.aborted) {
             const reads: AgentToolCall[] = targets.map((url, i) => ({
               id: `explicit_read_${callIdSeed}_${i}`,
@@ -366,7 +368,7 @@ export async function* runAgent(
             }
             const jobs = reads.map(read => toolController.signal.aborted
               ? Promise.resolve(cancelledOutcome(read))
-              : executeOne(read, allowedTalentNames, talentLookup, toolController.signal));
+              : executeOne(read, allowedTalentNames, talentLookup, toolController.signal, command.name === 'web_search' ? command.args.query : undefined));
             started.push(...jobs);
             const outcomes = await Promise.all(jobs);
             for (let i = 0; i < outcomes.length; i++) {
@@ -403,6 +405,8 @@ export async function* runAgent(
       let accumulatedText = '';
       // The chat store replaces its content with each cumulative stream snapshot.
       let latestVisibleContent = '';
+      let loopStopped = false;
+      let lastLoopCheck = 0;
       let markerSeenThisStep = false;
       // Per-step generation metrics (post-hoc display in chip / preview
       // footer). Counts streaming `token` events that carry tool_calls
@@ -428,10 +432,21 @@ export async function* runAgent(
           // llama.rn's stopCompletion is non-blocking — native can keep
           // firing this callback for seconds after Stop. Drop the chunk
           // so the consumer pipeline doesn't churn during wind-down.
-          if (signal?.aborted) {
+          if (signal?.aborted || loopStopped) {
             return;
           }
           const delta = projectStreamChunk(data);
+          if (delta.content && delta.content.length >= lastLoopCheck + 32 && !delta.toolCalls?.length) {
+            lastLoopCheck = delta.content.length;
+            const cut = repeatedSuffixStart(delta.content);
+            if (cut !== undefined) {
+              loopStopped = true;
+              latestVisibleContent = delta.content.slice(0, cut).trimEnd();
+              queue.push({type: 'token', delta: {content: latestVisibleContent}});
+              stopEngine();
+              return;
+            }
+          }
           if (
             delta.content ||
             delta.reasoningContent ||
@@ -496,7 +511,7 @@ export async function* runAgent(
       await completionPromise;
       unsettledCompletion = null;
 
-      if (engineError) {
+      if (engineError && !loopStopped) {
         yield {type: 'run_failed', error: engineError};
         return;
       }
@@ -505,6 +520,11 @@ export async function* runAgent(
       // the event payload can carry them. The hook's appendToolCall
       // writer lands them on step.toolCalls with ids that match the
       // upcoming outcomes by construction.
+      if (loopStopped && !signal?.aborted) {
+        const content = latestVisibleContent + '\n\n[Generación detenida por repetición.]';
+        lastResult = {...(lastResult ?? {}), text: content, content, tool_calls: []} as CompletionResult;
+        yield {type: 'token', delta: {content}};
+      }
       const finishedResult = lastResult;
       // Forced final is text-only; ignore any tool_calls a confused model emits.
       const rawToolCalls = isForcedFinal

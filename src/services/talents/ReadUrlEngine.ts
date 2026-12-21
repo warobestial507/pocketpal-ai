@@ -8,6 +8,7 @@ import type {SearchAccess} from './searchAccess';
 import {SEARCH_NOT_SET_UP_MESSAGE} from './searchAccess';
 import type {PageContent} from '../search/types';
 import {budgetPage} from '../search/searchBudget';
+import {focusResearchPage} from '../search/researchFocus';
 import {wrapUntrusted} from './untrustedContent';
 import {allowReadUrls, extractUrls, matchReadUrl} from './readUrlAllowlist';
 
@@ -89,7 +90,9 @@ export class ReadUrlEngine implements TalentEngine {
       };
     }
 
-    const bounded = budgetPage(page, this.recommendedContextTokens);
+    const bounded = ctx?.researchQuery
+      ? focusResearchPage(page, ctx.researchQuery)
+      : budgetPage(page, this.recommendedContextTokens);
     if (__DEV__) {
       console.log('[read_url]', {
         url: targetUrl,
@@ -108,7 +111,7 @@ export class ReadUrlEngine implements TalentEngine {
     const header = bounded.title ? `${bounded.title}\n${targetUrl}` : targetUrl;
     return {
       type: 'text',
-      summary: wrapUntrusted(`${header}\n\n${bounded.text}`),
+      summary: wrapUntrusted(`${header}\n\n${ctx?.researchQuery ? "[Extracted passages; not the complete page]\n" : ""}${bounded.text}`),
       links,
     };
   }
