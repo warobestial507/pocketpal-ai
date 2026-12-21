@@ -125,7 +125,7 @@ jobs:
           EOL
 
       - name: Run SearXNG adapter tests
-        run: yarn test --coverage=false --runInBand src/services/search/providers/__tests__/searxng.test.ts src/services/search/__tests__/index.test.ts
+        run: yarn test --coverage=false --runInBand src/services/search/providers/__tests__/searxng.test.ts src/services/search/__tests__/index.test.ts src/services/agent/__tests__/explicitToolCommand.test.ts src/services/agent/__tests__/AgentRunner.test.ts src/services/talents/__tests__/WebSearchEngine.test.ts
       - name: Build standalone Android APK
         working-directory: android
         run: ./gradlew assembleProdRelease --console=plain --info

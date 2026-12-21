@@ -6,6 +6,7 @@ import type {
 import type {ChatMessage} from '../../utils/types';
 import type {AgentToolCall, AgentToolOutcome} from '../../utils/types';
 import {stopQuietly} from '../../utils/stopQuietly';
+import {explicitToolCommand} from './explicitToolCommand';
 
 import type {
   AgentEvent,
@@ -302,6 +303,48 @@ export async function* runAgent(
   const callIdSeed = Date.now();
 
   try {
+    // A user-authored command is executed before generation, using the same
+    // consent/allowlist, lifecycle events and cancellation as ordinary tools.
+    const latest = messages?.[messages.length - 1];
+    const command = latest?.role === 'user'
+      ? explicitToolCommand(latest.content)
+      : undefined;
+    if (command && !signal?.aborted && maxTurns > 0) {
+      const call: AgentToolCall = {
+        id: `explicit_${callIdSeed}`,
+        type: 'function',
+        function: {name: command.name, arguments: JSON.stringify(command.args)},
+      };
+      yield {type: 'step_started', turn, isFollowUp: false};
+      yield {type: 'step_finished', turn, toolCalls: [call]};
+      yield {type: 'tool_call_started', call};
+      const pending = executeOne(call, allowedTalentNames, talentLookup, toolController.signal);
+      started.push(pending);
+      const outcome = await pending;
+      yield {type: 'tool_call_finished', outcome};
+      if (!signal?.aborted && (command.name === 'calculate' || outcome.result.type === 'error')) {
+        // Do not ask a small model to repeat a verified calculation or make
+        // up a web answer after a failed explicit lookup. Render exact output.
+        const content = outcome.result.type === 'error'
+          ? `No se pudo ejecutar ${command.name}: ${outcome.result.errorMessage}`
+          : outcome.responseContent;
+        yield {type: 'step_started', turn: turn + 1, isFollowUp: true};
+        yield {type: 'token', delta: {content}};
+        yield {type: 'step_finished', turn: turn + 1};
+        yield {type: 'run_finished', result: {
+          steps: [], hitMaxTurns: false,
+          finalResult: {content, text: content} as CompletionResult,
+        }};
+        return;
+      }
+      if (!signal?.aborted) {
+        messages = buildNextTurnMessages(messages, '', [call], [outcome]);
+        turn += 1;
+        // The command already obtained evidence. Give the model one
+        // text-only closing turn (no loops, even if it emits tool markers).
+        forceFinal = true;
+      }
+    }
     while (turn < maxTurns || forceFinal) {
       const isForcedFinal = forceFinal;
 

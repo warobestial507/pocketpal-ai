@@ -99,6 +99,61 @@ async function collect(iter: AsyncIterable<AgentEvent>): Promise<AgentEvent[]> {
 }
 
 describe('runAgent', () => {
+  it('runs an explicit web command before any model generation', async () => {
+    const engine = makeScriptedEngine({
+      scripts: [{tokens: [{content: '9.3'}], result: {text: '9.3', content: '9.3'}}],
+    });
+    const search = makeTalent('web_search', args => {
+      expect(engine.completion).not.toHaveBeenCalled();
+      expect(args).toEqual({query: 'Proxmox', time_range: 'week', language: 'es'});
+      return {type: 'text', summary: 'Verified source: Proxmox 9.3'};
+    });
+    const events = await collect(runAgent({
+      engine,
+      initialParams: {...baseParams, messages: [{role: 'user', content: '/web semana es Proxmox'}]},
+      allowedTalentNames: ['web_search'],
+      talentLookup: name => name === 'web_search' ? search : undefined,
+      messageId: 'msg',
+      triggerMarkers: [],
+    }));
+    expect(events.map(e => e.type)).toEqual([
+      'run_started', 'step_started', 'step_finished', 'tool_call_started',
+      'tool_call_finished', 'step_started', 'token', 'step_finished', 'run_finished',
+    ]);
+    expect(engine.completion).toHaveBeenCalledTimes(1);
+    const params = (engine.completion as jest.Mock).mock.calls[0][0];
+    expect(params.messages[2].content).toContain('Verified source');
+    expect(params.tools).toBeUndefined();
+  });
+
+  it('returns exact calculation without model generation', async () => {
+    const engine = makeScriptedEngine({scripts: []});
+    const calc = makeTalent('calculate', () => ({type: 'text', summary: '16 - 6 - 5 = 5'}));
+    const events = await collect(runAgent({
+      engine, initialParams: {...baseParams, messages: [{role: 'user', content: '/calc 16 - 6 - 5'}]},
+      allowedTalentNames: ['calculate'], talentLookup: () => calc,
+      messageId: 'msg', triggerMarkers: [],
+    }));
+    expect(engine.completion).not.toHaveBeenCalled();
+    expect(events[events.length - 1]).toMatchObject({
+      type: 'run_finished', result: {finalResult: {content: '16 - 6 - 5 = 5'}},
+    });
+  });
+
+  it('does not generate a fake response when an explicit search fails', async () => {
+    const engine = makeScriptedEngine({scripts: []});
+    const search = makeTalent('web_search', () => ({type: 'error', summary: 'offline', errorMessage: 'offline'}));
+    const events = await collect(runAgent({
+      engine, initialParams: {...baseParams, messages: [{role: 'user', content: '/web Proxmox'}]},
+      allowedTalentNames: ['web_search'], talentLookup: () => search,
+      messageId: 'msg', triggerMarkers: [],
+    }));
+    expect(engine.completion).not.toHaveBeenCalled();
+    expect(events[events.length - 1]).toMatchObject({
+      type: 'run_finished', result: {finalResult: {content: 'No se pudo ejecutar web_search: offline'}},
+    });
+  });
+
   // ---------- Story Test Requirements (AgentRunner) #1–#18 ----------
 
   it('#1 single turn, no tools → run_started, step_started, token*, step_finished, run_finished', async () => {

@@ -135,7 +135,8 @@ export const budgetPage = (
  * land in a key; invalidation on key change is explicit (`resetSearchCache`).
  */
 const MAX_CACHE_ENTRIES = 50;
-const searchCache = new Map<string, SearchHit[]>();
+const searchCache = new Map<string, {hits: SearchHit[]; cachedAt: number}>();
+const SEARXNG_CACHE_TTL_MS = 5 * 60 * 1000;
 
 export const cacheKey = (
   providerId: SearchProviderId,
@@ -147,8 +148,15 @@ export const getCachedHits = (
   providerId: SearchProviderId,
   query: string,
   maxResults: number,
-): SearchHit[] | undefined =>
-  searchCache.get(cacheKey(providerId, query, maxResults));
+): SearchHit[] | undefined => {
+  const key = cacheKey(providerId, query, maxResults);
+  const entry = searchCache.get(key);
+  if (entry && providerId === 'searxng' && Date.now() - entry.cachedAt >= SEARXNG_CACHE_TTL_MS) {
+    searchCache.delete(key);
+    return undefined;
+  }
+  return entry?.hits;
+};
 
 export const setCachedHits = (
   providerId: SearchProviderId,
@@ -159,7 +167,7 @@ export const setCachedHits = (
   const key = cacheKey(providerId, query, maxResults);
   // Re-insert moves the key to newest so eviction stays LRU-ish on overwrite.
   searchCache.delete(key);
-  searchCache.set(key, hits);
+  searchCache.set(key, {hits, cachedAt: Date.now()});
   if (searchCache.size > MAX_CACHE_ENTRIES) {
     const oldest = searchCache.keys().next().value;
     if (oldest !== undefined) {

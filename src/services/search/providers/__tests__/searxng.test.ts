@@ -37,6 +37,26 @@ describe('SearXNG', () => {
     );
   });
 
+  it('passes real date/language/category filters and removes duplicate sources', async () => {
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      text: async () => JSON.stringify({results: [
+        {url: 'https://example.com/a?utm_source=one', title: 'One'},
+        {url: 'https://example.com/a?utm_source=two#section', title: 'Duplicate'},
+        {url: 'https://example.com/b', title: 'Two'},
+      ]}),
+    });
+    const provider = new SearxngProvider(() => 'http://192.168.1.100:8080');
+    const hits = await provider.search('Proxmox', {
+      maxResults: 2, timeRange: 'week', language: 'es', category: 'news',
+    });
+    expect(hits.map(h => h.title)).toEqual(['One', 'Two']);
+    expect(global.fetch).toHaveBeenCalledWith(
+      'http://192.168.1.100:8080/search?q=Proxmox&format=json&time_range=week&language=es&categories=news',
+      expect.anything(),
+    );
+  });
+
   it('does not use a hosted page reader', async () => {
     await expect(new SearxngProvider(() => '').read()).rejects.toThrow('Full-page reading');
     expect(global.fetch).not.toHaveBeenCalled();

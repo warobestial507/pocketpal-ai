@@ -28,8 +28,14 @@ export class SearxngProvider implements SearchProvider {
 
   async search(query: string, opts: SearchOptions, signal?: AbortSignal): Promise<SearchHit[]> {
     const base = normalizeSearxngURL(this.getURL());
+    const filters = [
+      opts.timeRange ? `time_range=${encodeURIComponent(opts.timeRange)}` : '',
+      opts.language ? `language=${encodeURIComponent(opts.language)}` : '',
+      opts.category ? `categories=${encodeURIComponent(opts.category)}` : '',
+    ].filter(Boolean);
+    const suffix = filters.length ? `&${filters.join('&')}` : '';
     const data = await fetchJson<{results?: SearxngResult[]}>(
-      `${base}/search?q=${encodeURIComponent(query)}&format=json`,
+      `${base}/search?q=${encodeURIComponent(query)}&format=json${suffix}`,
       {method: 'GET', headers: {Accept: 'application/json'}, signal},
       {timeoutMs: 25000},
     );
@@ -37,15 +43,36 @@ export class SearxngProvider implements SearchProvider {
       throw new Error('Unexpected SearXNG response. Enable JSON output in settings.yml.');
     }
     const hits: SearchHit[] = [];
+    const seen = new Set<string>();
     for (const result of data.results) {
       if (!result || typeof result.url !== 'string' || !/^https?:\/\//i.test(result.url)) {
         continue;
       }
+      let canonical: string;
+      try {
+        const url = new URL(result.url);
+        if (url.username || url.password) {
+          continue;
+        }
+        url.hash = '';
+        // Keep the original source URL in the response. Normalize only
+        // the comparison key so the same page is not counted twice.
+        for (const name of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'fbclid', 'gclid']) {
+          url.searchParams.delete(name);
+        }
+        canonical = url.href;
+      } catch {
+        continue;
+      }
+      if (seen.has(canonical)) {
+        continue;
+      }
+      seen.add(canonical);
       hits.push({
         title: typeof result.title === 'string' ? result.title : '',
         url: result.url,
         snippet: typeof result.content === 'string' ? result.content : '',
-        ...(typeof result.publishedDate === 'string'
+        ...(typeof result.publishedDate === 'string' && /^\d{4}-\d{2}-\d{2}(?:T|$)/.test(result.publishedDate)
           ? {publishedAt: result.publishedDate}
           : {}),
       });

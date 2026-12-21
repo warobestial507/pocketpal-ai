@@ -7,7 +7,7 @@ import {
 } from './types';
 import type {SearchAccess} from './searchAccess';
 import {SEARCH_NOT_SET_UP_MESSAGE} from './searchAccess';
-import type {SearchHit} from '../search/types';
+import type {SearchHit, SearchOptions} from '../search/types';
 import {
   budgetHits,
   cacheKey,
@@ -73,18 +73,34 @@ export class WebSearchEngine implements TalentEngine {
 
     const provider = this.access.getActiveProvider();
     const maxResults = this.access.getResultCount();
+    const options: SearchOptions = {maxResults};
+    if (provider.id === 'searxng') {
+      if (['day', 'week', 'month', 'year'].includes(args.time_range)) {
+        options.timeRange = args.time_range;
+      }
+      if (['es', 'en', 'all'].includes(args.language)) {
+        options.language = args.language;
+      }
+      if (['general', 'news'].includes(args.category)) {
+        options.category = args.category;
+      }
+    }
+    // The filters must be part of the cache identity, not the transmitted query.
+    const cacheQuery = provider.id === 'searxng'
+      ? JSON.stringify([query, options.timeRange, options.language, options.category])
+      : query;
 
     let hits: SearchHit[];
     try {
-      const cached = getCachedHits(provider.id, query, maxResults);
-      const key = cacheKey(provider.id, query, maxResults);
+      const cached = getCachedHits(provider.id, cacheQuery, maxResults);
+      const key = cacheKey(provider.id, cacheQuery, maxResults);
       const shared = inFlight.get(key);
       if (cached) {
         hits = cached;
       } else if (shared) {
         hits = await shared;
       } else {
-        const request = provider.search(query, {maxResults}, ctx?.signal);
+        const request = provider.search(query, options, ctx?.signal);
         inFlight.set(key, request);
         try {
           hits = await request;
@@ -124,7 +140,7 @@ export class WebSearchEngine implements TalentEngine {
 
     // Cache the budgeted hits, not the raw payload — same model-visible result
     // on replay, without retaining oversized provider snippets.
-    setCachedHits(provider.id, query, maxResults, budgeted);
+    setCachedHits(provider.id, cacheQuery, maxResults, budgeted);
     allowReadUrls(budgeted.map(h => h.url));
 
     if (__DEV__) {
@@ -177,6 +193,21 @@ export class WebSearchEngine implements TalentEngine {
               type: 'string',
               description:
                 "Short keyword search query, e.g. 'nobel prize physics 2026 winner'.",
+            },
+            time_range: {
+              type: 'string',
+              enum: ['day', 'week', 'month', 'year'],
+              description: 'SearXNG only: time filter for recent information.',
+            },
+            language: {
+              type: 'string',
+              enum: ['es', 'en', 'all'],
+              description: 'SearXNG only: search language.',
+            },
+            category: {
+              type: 'string',
+              enum: ['general', 'news'],
+              description: 'SearXNG only: use news for current headlines.',
             },
           },
           required: ['query'],

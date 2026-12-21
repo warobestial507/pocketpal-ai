@@ -28,6 +28,9 @@ export interface PageContent {
 
 export interface SearchOptions {
   maxResults: number;
+  timeRange?: 'day' | 'week' | 'month' | 'year';
+  language?: 'es' | 'en' | 'all';
+  category?: 'general' | 'news';
 }
 
 /**

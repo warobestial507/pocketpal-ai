@@ -63,6 +63,18 @@ describe('WebSearchEngine', () => {
     }
   });
 
+  it('keeps differently filtered SearXNG requests separate in the cache', async () => {
+    const search = jest.fn().mockResolvedValue([hit()]);
+    const provider: SearchProvider = {id: 'searxng', search};
+    const engine = new WebSearchEngine(makeAccess({getActiveProvider: () => provider}));
+    await engine.execute({query: 'Proxmox', time_range: 'week', language: 'es'});
+    await engine.execute({query: 'Proxmox', time_range: 'month', language: 'es'});
+    await engine.execute({query: 'Proxmox', time_range: 'week', language: 'es'});
+    expect(search).toHaveBeenCalledTimes(2);
+    expect(search).toHaveBeenNthCalledWith(1, 'Proxmox',
+      {maxResults: 3, timeRange: 'week', language: 'es'}, undefined);
+  });
+
   it('returns an error result when search is not set up (never silent)', async () => {
     const access = makeAccess({canSearch: () => false});
     const result = await new WebSearchEngine(access).execute({query: 'mars'});
