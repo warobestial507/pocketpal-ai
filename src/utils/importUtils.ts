@@ -269,7 +269,7 @@ const hasResultFields = (result: Record<string, any>): boolean => {
     case 'text':
       return isAbsentOr(result.links, arrayOf(isString));
     case 'search':
-      return isString(result.query) && arrayOf(isSearchHit)(result.results);
+      return isString(result.query) && arrayOf(isSearchHit)(result.results) && isAbsentOr(result.searchNote, isString);
     case 'audio':
       return isString(result.audioUri);
     case 'error':

@@ -1,3 +1,4 @@
+import {sourceKey, uniqueHits} from '../search/adaptiveSearch';
 import type {WebSearchResultItem} from '../talents/types';
 import {researchTerms, relevance, isVersionQuery} from '../search/researchFocus';
 
@@ -17,7 +18,7 @@ export function safeSourceUrl(value: string): string | undefined {
   }
 }
 
-export function researchTargets(hits: WebSearchResultItem[], query = ''): string[] {
+export function researchTargets(hits: WebSearchResultItem[], query = '', limit = 2): string[] {
   const chosen: string[] = [];
   const domains = new Set<string>();
   const terms = researchTerms(query);
@@ -35,7 +36,7 @@ export function researchTargets(hits: WebSearchResultItem[], query = ''): string
     const evidence = /\b\d+\.\d+(?:\.\d+)?\b/.test(hit.title + ' ' + hit.snippet) ? 2 : 0;
     return base + (version ? specific + evidence : 0);
   };
-  const ranked = [...hits].sort((a, b) => score(b) - score(a));
+  const ranked = uniqueHits(hits).sort((a, b) => score(b) - score(a));
   for (const hit of ranked) {
     const url = safeSourceUrl(hit.url);
     if (!url) {
@@ -46,7 +47,7 @@ export function researchTargets(hits: WebSearchResultItem[], query = ''): string
       chosen.push(url);
       domains.add(host);
     }
-    if (chosen.length === 2) {
+    if (chosen.length === limit) {
       break;
     }
   }
@@ -62,8 +63,8 @@ export function sourceFooter(
   for (const hit of hits) {
     const url = safeSourceUrl(hit.url);
     if (!url) continue;
-    const parsed = new URL(url);
-    const key = parsed.protocol + '//' + parsed.host.replace(/^www\./, '') + parsed.pathname.replace(/\/$/, '') + parsed.search;
+    const key = sourceKey(url);
+    if (!key) continue;
     if (!unique.has(key) || read.has(url)) unique.set(key, url);
   }
   const urls = [...unique.values()];
@@ -80,7 +81,7 @@ export function sourceFooter(
 export function sourcesOnlyAnswer(hits: WebSearchResultItem[]): string {
   // Remove markdown control characters and neutralize markup from remote strings.
   const plain = (text: string) => text.replace(/[<>]/g, '').replace(/[\[\]()*_`#!~]/g, '').replace(/https?:\/\//gi, '').replace(/\s+/g, ' ').trim();
-  const rows = hits.flatMap(hit => {
+  const rows = uniqueHits(hits).flatMap(hit => {
     const url = safeSourceUrl(hit.url);
     if (!url) return [];
     const date = hit.publishedAt && /^\d{4}-\d{2}-\d{2}(?:T|$)/.test(hit.publishedAt)

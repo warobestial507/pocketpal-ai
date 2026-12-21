@@ -264,6 +264,12 @@ export const HeaderRight: React.FC = observer(() => {
               onPress={() => { closeMenu(); if (session?.id) void saveConversation(session.id, 'txt'); }}
               label={supportsDirectSave() ? "Guardar chat – TXT" : "Chat – TXT"}
             />,
+            <Menu.Item
+              disabled={!session?.id}
+              key="export-current-html"
+              onPress={() => { closeMenu(); if (session?.id) void saveConversation(session.id, 'html'); }}
+              label={supportsDirectSave() ? "Guardar chat – HTML" : "Chat – HTML"}
+            />,
             ...(Platform.OS === 'android' ? [
               <Menu.Item
                 disabled={!session?.id}

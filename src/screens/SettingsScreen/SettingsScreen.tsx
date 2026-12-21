@@ -1549,7 +1549,10 @@ export const SettingsScreen: React.FC = observer(() => {
                       Probar conexión / Test connection
                     </Button>
                     <Text variant="labelSmall" style={styles.textDescription}>
-                      /web · /research · /sources · /news · /read URL
+                      /web · /research · /sources · /news · /read URL · /calc
+                    </Text>
+                    <Text variant="labelSmall" style={styles.textDescription}>
+                      /remember texto · /memory · /forget ID — notas locales; no guardes secretos.
                     </Text>
                   </>
                 )}

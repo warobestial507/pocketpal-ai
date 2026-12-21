@@ -10,6 +10,13 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.text.Layout
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.StyleSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.ForegroundColorSpan
+import android.text.style.UnderlineSpan
+import android.text.style.TypefaceSpan
 import android.text.StaticLayout
 import android.text.TextPaint
 import com.facebook.react.bridge.Promise
@@ -41,6 +48,7 @@ class AnswerExportModule(context: ReactApplicationContext) : NativeAnswerExportS
       "md" -> "text/markdown"
       "txt" -> "text/plain"
       "json" -> "application/json"
+      "html" -> "text/html"
       else -> null
     }
     if (text.isBlank() || mime == null ||
@@ -116,13 +124,64 @@ class AnswerExportModule(context: ReactApplicationContext) : NativeAnswerExportS
     }.getOrNull() ?: file.name
   }
 
+  // Render a small Markdown subset without interpreting arbitrary HTML.
+  private fun styledText(text: String): CharSequence {
+    val out = SpannableStringBuilder()
+    val inline = Regex("""\[([^\]]+)\]\((https?://[^\s)]+)\)|<(https?://[^\s>]+)>|\*\*([^*]+)\*\*|`([^`]+)`""")
+    var code = false
+    text.split('\n').forEachIndexed { index, raw ->
+      if (index > 0) out.append("\n")
+      if (raw.trimStart().startsWith("```")) {
+        code = !code
+      } else {
+        val start = out.length
+        val heading = Regex("""^#{1,6}\s+""").find(raw)
+        val line = if (!code && heading != null) raw.substring(heading.value.length) else raw
+        if (code) {
+          out.append(line)
+          if (out.length > start) out.setSpan(TypefaceSpan("monospace"), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        } else {
+          var at = 0
+          for (match in inline.findAll(line)) {
+            out.append(line.substring(at, match.range.first))
+            val from = out.length
+            val g = match.groupValues
+            when {
+              g[2].isNotEmpty() || g[3].isNotEmpty() -> {
+                out.append(if (g[2].isNotEmpty()) "${g[1]} (${g[2]})" else g[3])
+                out.setSpan(ForegroundColorSpan(Color.rgb(25, 81, 155)), from, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                out.setSpan(UnderlineSpan(), from, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+              }
+              g[4].isNotEmpty() -> {
+                out.append(g[4])
+                out.setSpan(StyleSpan(Typeface.BOLD), from, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+              }
+              else -> {
+                out.append(g[5])
+                out.setSpan(TypefaceSpan("monospace"), from, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+              }
+            }
+            at = match.range.last + 1
+          }
+          out.append(line.substring(at))
+          if (heading != null && out.length > start) {
+            out.setSpan(StyleSpan(Typeface.BOLD), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            out.setSpan(RelativeSizeSpan(1.22f), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+          }
+        }
+      }
+    }
+    return out
+  }
+
   private fun layout(text: String, width: Int, size: Float): StaticLayout {
     val paint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
       color = Color.rgb(25, 25, 25)
       textSize = size
       typeface = Typeface.create("sans-serif", Typeface.NORMAL)
     }
-    return StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
+    val styled = styledText(text)
+    return StaticLayout.Builder.obtain(styled, 0, styled.length, paint, width)
       .setAlignment(Layout.Alignment.ALIGN_NORMAL)
       .setLineSpacing(size * 0.2f, 1f)
       .setIncludePad(true)

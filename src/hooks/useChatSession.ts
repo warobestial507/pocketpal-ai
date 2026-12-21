@@ -1,3 +1,5 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {localMemoryCommand} from '../services/agent/localMemory';
 import React, {useRef} from 'react';
 import {AccessibilityInfo} from 'react-native';
 
@@ -914,6 +916,7 @@ export const useChatSession = (
         triggerMarkers,
         messageId: messageInfo.id,
         signal: lease.signal,
+        localCommand: localContext ? input => localMemoryCommand(input, AsyncStorage) : undefined,
       });
 
       // The chunk-cycle would otherwise run entirely via microtask

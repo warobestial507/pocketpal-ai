@@ -23,6 +23,7 @@ export type TalentResult =
       type: 'search';
       query: string;
       results: WebSearchResultItem[];
+      searchNote?: string;
       summary: string;
     }
   | {type: 'audio'; audioUri: string; summary: string}
@@ -53,6 +54,7 @@ export interface SystemPromptContext {
 export interface TalentExecuteContext {
   signal: AbortSignal;
   researchQuery?: string;
+  adaptiveSearch?: boolean;
 }
 
 export interface TalentEngine {

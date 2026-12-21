@@ -17,6 +17,7 @@ import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import {observer} from 'mobx-react';
 import {IconButton, Text} from 'react-native-paper';
 
+import {pickTextDocument} from '../../utils/textDocument';
 import {hasVideoCapability} from '../../utils/pal-capabilities';
 
 import {
@@ -421,7 +422,7 @@ export const ChatInput = observer(
     const onSurfaceColor = currentActivePal?.color?.[0] || theme.colors.text;
     const onSurfaceColorVariant = onSurfaceColor + '55'; // for disabled state or placeholder text
     // // Plus button state
-    const isPlusButtonEnabled = !isStreaming && isVisionEnabled;
+    const isPlusButtonEnabled = !isStreaming && textInputProps?.editable !== false;
     const plusColor = isPlusButtonEnabled
       ? onSurfaceColor
       : onSurfaceColorVariant;
@@ -557,7 +558,7 @@ export const ChatInput = observer(
               {/* Left Controls */}
               <View style={styles.leftControls}>
                 {/* Plus Button for Image Upload (only for regular chat) */}
-                {showImageUpload && !isVideoCapable && (
+                {!isVideoCapable && (
                   <Menu
                     visible={showImageUploadMenu}
                     onDismiss={() => setShowImageUploadMenu(false)}
@@ -569,21 +570,34 @@ export const ChatInput = observer(
                         onPress={
                           isPlusButtonEnabled ? handlePlusButtonPress : () => {}
                         }
-                        accessibilityLabel="Add image"
+                        accessibilityLabel="Add attachment"
                         accessibilityRole="button">
                         <PlusIcon width={20} height={20} stroke={plusColor} />
                       </TouchableOpacity>
                     }>
                     <Menu.Item
+                      label="Importar texto / Import text"
+                      icon="file-document"
+                      onPress={async () => {
+                        setShowImageUploadMenu(false);
+                        try {
+                          const document = await pickTextDocument();
+                          if (document) handleChangeText([value, document].filter(Boolean).join('\n\n'));
+                        } catch (e) {
+                          Alert.alert('Importar documento', e instanceof Error ? e.message : String(e));
+                        }
+                      }}
+                    />
+                    {showImageUpload && isVisionEnabled && <Menu.Item
                       label={l10n.camera?.takePhoto || 'Camera'}
                       icon="camera"
                       onPress={handleTakePhoto}
-                    />
-                    <Menu.Item
+                    />}
+                    {showImageUpload && isVisionEnabled && <Menu.Item
                       label={l10n.common?.gallery || 'Gallery'}
                       icon="image"
                       onPress={handleSelectImages}
-                    />
+                    />}
                   </Menu>
                 )}
 

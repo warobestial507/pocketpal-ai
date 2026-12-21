@@ -14,6 +14,7 @@ import {
   getCachedHits,
   setCachedHits,
 } from '../search/searchBudget';
+import {adaptiveSearch} from '../search/adaptiveSearch';
 import {wrapUntrusted} from './untrustedContent';
 import {allowReadUrls} from './readUrlAllowlist';
 
@@ -91,21 +92,29 @@ export class WebSearchEngine implements TalentEngine {
       : query;
 
     let hits: SearchHit[];
+    let searchNote = '';
+    const adaptive = provider.id === 'searxng' && ctx?.adaptiveSearch;
     try {
-      const cached = getCachedHits(provider.id, cacheQuery, maxResults);
-      const key = cacheKey(provider.id, cacheQuery, maxResults);
-      const shared = inFlight.get(key);
-      if (cached) {
-        hits = cached;
-      } else if (shared) {
-        hits = await shared;
+      if (adaptive) {
+        const result = await adaptiveSearch(provider, query, options, ctx?.signal);
+        hits = result.hits;
+        searchNote = result.note;
       } else {
-        const request = provider.search(query, options, ctx?.signal);
-        inFlight.set(key, request);
-        try {
-          hits = await request;
-        } finally {
-          inFlight.delete(key);
+        const cached = getCachedHits(provider.id, cacheQuery, maxResults);
+        const key = cacheKey(provider.id, cacheQuery, maxResults);
+        const shared = inFlight.get(key);
+        if (cached) {
+          hits = cached;
+        } else if (shared) {
+          hits = await shared;
+        } else {
+          const request = provider.search(query, options, ctx?.signal);
+          inFlight.set(key, request);
+          try {
+            hits = await request;
+          } finally {
+            inFlight.delete(key);
+          }
         }
       }
     } catch (e) {
@@ -134,13 +143,13 @@ export class WebSearchEngine implements TalentEngine {
       // No usable hits — provider returned none, or budgeting rejected them all.
       // Don't cache: a transient/all-rejected empty must not lock out retries or
       // flip the same input between success and error on replay.
-      const summary = `web_search: no results for "${query}". Try a shorter or less restrictive query.`;
+      const summary = `web_search: no results for "${query}". Try a shorter or less restrictive query.${searchNote ? ` ${searchNote}` : ''}`;
       return {type: 'error', summary, errorMessage: summary};
     }
 
     // Cache the budgeted hits, not the raw payload — same model-visible result
     // on replay, without retaining oversized provider snippets.
-    setCachedHits(provider.id, cacheQuery, maxResults, budgeted);
+    if (!adaptive) setCachedHits(provider.id, cacheQuery, maxResults, budgeted);
     allowReadUrls(budgeted.map(h => h.url));
 
     if (__DEV__) {
@@ -161,7 +170,8 @@ export class WebSearchEngine implements TalentEngine {
         snippet: h.snippet,
         ...(h.publishedAt ? {publishedAt: h.publishedAt} : {}),
       })),
-      summary: wrapUntrusted(formatMenu(query, budgeted)),
+      ...(searchNote ? {searchNote} : {}),
+      summary: wrapUntrusted(formatMenu(query, budgeted)) + (searchNote ? `\n${searchNote}` : ''),
     };
   }
 

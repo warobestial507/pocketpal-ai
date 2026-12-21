@@ -4,12 +4,13 @@ import * as RNFS from '@dr.pogodin/react-native-fs';
 
 import NativeAnswerExport from '../specs/NativeAnswerExport';
 import {chatSessionRepository} from '../repositories/ChatSessionRepository';
+import {exportHtml} from './exportHtml';
 import {derivedText, userId} from './chat';
 
-export type AnswerFormat = 'png' | 'pdf' | 'md' | 'txt';
+export type AnswerFormat = 'png' | 'pdf' | 'md' | 'txt' | 'html';
 type SaveFormat = AnswerFormat | 'json';
 export const answerFormats: AnswerFormat[] = Platform.OS === 'android'
-  ? ['png', 'pdf', 'md', 'txt'] : ['md', 'txt'];
+  ? ['png', 'pdf', 'html', 'md', 'txt'] : ['html', 'md', 'txt'];
 
 export const supportsDirectSave = () =>
   Platform.OS === 'android' && Number(Platform.Version) >= 29;
@@ -24,9 +25,10 @@ export async function saveAnswer(text: string, format: SaveFormat): Promise<void
   exporting = true;
   try {
     if (!text.trim()) throw new Error('No visible text to export.');
+    const payload = format === 'html' ? exportHtml(text) : text;
     if (supportsDirectSave()) {
       if (!NativeAnswerExport) throw new Error('Native export is not available.');
-      const saved = await NativeAnswerExport.saveToDownloads(text, format);
+      const saved = await NativeAnswerExport.saveToDownloads(payload, format);
       Alert.alert('Guardado / Saved', saved);
       return;
     }
@@ -36,9 +38,9 @@ export async function saveAnswer(text: string, format: SaveFormat): Promise<void
       path = await NativeAnswerExport.render(text, format);
     } else {
       path = `${RNFS.CachesDirectoryPath}/PocketPal-${Date.now()}.${format}`;
-      await RNFS.writeFile(path, text, 'utf8');
+      await RNFS.writeFile(path, payload, 'utf8');
     }
-    const types = {png: 'image/png', pdf: 'application/pdf', md: 'text/markdown', txt: 'text/plain', json: 'application/json'};
+    const types = {png: 'image/png', pdf: 'application/pdf', md: 'text/markdown', txt: 'text/plain', json: 'application/json', html: 'text/html'};
     await Share.open({url: `file://${path}`, type: types[format], failOnCancel: false});
   } catch (error) {
     Alert.alert('Export / Exportar', error instanceof Error ? error.message : String(error));
