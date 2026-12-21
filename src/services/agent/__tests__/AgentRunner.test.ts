@@ -118,6 +118,38 @@ describe('runAgent', () => {
     expect((last as any).result.finalResult.content.length).toBeLessThan(repeated.length);
   });
 
+  it('returns direct source results without generating model output', async () => {
+    const engine = makeScriptedEngine({scripts: []});
+    const search = makeTalent('web_search', () => ({
+      type: 'search', query: 'Panamá', summary: 'Evidence',
+      results: [{url: 'https://example.com/', title: 'News', snippet: 'Text', publishedAt: '2026-12-20'}],
+    }));
+    const events = await collect(runAgent({
+      engine, initialParams: {...baseParams, messages: [{role: 'user', content: '/sources Panamá'}]},
+      allowedTalentNames: ['web_search'], talentLookup: () => search,
+      messageId: 'msg', triggerMarkers: [],
+    }));
+    expect(engine.completion).not.toHaveBeenCalled();
+    expect(events[events.length - 1]).toMatchObject({type: 'run_finished', result: {finalResult: {
+      content: expect.stringContaining('https://example.com/'),
+    }}});
+  });
+
+  it('reads a user-provided page before generation and keeps the actual source', async () => {
+    const engine = makeScriptedEngine({scripts: [{tokens: [{content: 'Respuesta'}], result: {content: 'Respuesta', text: 'Respuesta'}}]});
+    const read = makeTalent('read_url', args => {
+      expect(args.url).toBe('https://example.com/');
+      return {type: 'text', summary: 'Page content'};
+    });
+    const events = await collect(runAgent({
+      engine, initialParams: {...baseParams, messages: [{role: 'user', content: '/read https://example.com/'}]},
+      allowedTalentNames: ['read_url'], talentLookup: () => read,
+      messageId: 'msg', triggerMarkers: [],
+    }));
+    expect(engine.completion).toHaveBeenCalledTimes(1);
+    expect(events[events.length-1]).toMatchObject({type: 'run_finished', result: {finalResult: {content: expect.stringContaining('https://example.com/')}}});
+  });
+
   it('runs an explicit web command before any model generation', async () => {
     const engine = makeScriptedEngine({
       scripts: [{tokens: [{content: '9.3'}], result: {text: '9.3', content: '9.3'}}],

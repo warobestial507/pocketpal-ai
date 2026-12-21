@@ -73,6 +73,9 @@ export const WebSearchResultsSheet: React.FC<WebSearchResultsSheetProps> = ({
                 <Text style={styles.url} numberOfLines={1}>
                   {item.url}
                 </Text>
+                {typeof item.publishedAt === 'string' && /^\d{4}-\d{2}-\d{2}(?:T|$)/.test(item.publishedAt) ? (
+                  <Text style={styles.url}>Fecha reportada / Reported date: {item.publishedAt.slice(0, 10)}</Text>
+                ) : null}
                 {item.snippet ? (
                   <Text style={styles.snippet} numberOfLines={3}>
                     {item.snippet}

@@ -972,8 +972,8 @@
         "render_html": "Renderizar documentos HTML en línea en el chat",
         "calculate": "Evaluar expresiones matemáticas",
         "datetime": "Obtener la fecha y la hora actuales",
-        "web_search": "Buscar información actual en internet (requiere una clave de API en Configuración)",
-        "read_url": "Leer el contenido completo de una página web (requiere una clave de API en Configuración)"
+        "web_search": "Buscar información actual en internet (configura un proveedor en Ajustes)",
+        "read_url": "Recuperar extractos legibles de una página web (configura un proveedor en Ajustes)"
       },
       "greeting": {
         "sectionLabel": "Saludo",

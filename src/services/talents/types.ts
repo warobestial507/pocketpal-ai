@@ -2,6 +2,7 @@ export interface WebSearchResultItem {
   title: string;
   url: string;
   snippet: string;
+  publishedAt?: string;
 }
 
 /**

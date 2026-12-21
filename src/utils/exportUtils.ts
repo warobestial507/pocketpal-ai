@@ -350,6 +350,11 @@ const shareJsonData = async (
 ): Promise<void> => {
   const currentL10n = uiStore.l10n;
   try {
+    if (Platform.OS === 'android' && Number(Platform.Version) >= 29) {
+      const {saveAnswer} = await import('./answerExport');
+      await saveAnswer(jsonData, mimeType === 'text/markdown' ? 'md' : 'json');
+      return;
+    }
     // Create a temporary file
     const tempFilePath = `${RNFS.CachesDirectoryPath}/${filename}`;
     await RNFS.writeFile(tempFilePath, jsonData, 'utf8');

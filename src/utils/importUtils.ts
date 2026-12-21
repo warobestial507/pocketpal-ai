@@ -259,7 +259,8 @@ const isSearchHit = (value: unknown): value is WebSearchResultItem =>
   isPlainObject(value) &&
   isString(value.url) &&
   isString(value.title) &&
-  isString(value.snippet);
+  isString(value.snippet) &&
+  isAbsentOr(value.publishedAt, isString);
 
 const hasResultFields = (result: Record<string, any>): boolean => {
   switch (result.type) {

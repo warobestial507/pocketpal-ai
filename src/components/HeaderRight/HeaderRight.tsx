@@ -24,7 +24,7 @@ import {chatSessionStore, modelStore, uiStore} from '../../store';
 import {L10nContext} from '../../utils';
 import {Model, ModelOrigin} from '../../utils/types';
 import {t} from '../../locales';
-import {shareConversation} from '../../utils/answerExport';
+import {saveConversation, supportsDirectSave} from '../../utils/answerExport';
 import {importChatSessions} from '../../utils/importUtils';
 import {
   exportChatSession,
@@ -261,15 +261,15 @@ export const HeaderRight: React.FC = observer(() => {
             <Menu.Item
               disabled={!session?.id}
               key="export-current-txt"
-              onPress={() => { closeMenu(); if (session?.id) void shareConversation(session.id, 'txt'); }}
-              label="Chat – TXT"
+              onPress={() => { closeMenu(); if (session?.id) void saveConversation(session.id, 'txt'); }}
+              label={supportsDirectSave() ? "Guardar chat – TXT" : "Chat – TXT"}
             />,
             ...(Platform.OS === 'android' ? [
               <Menu.Item
                 disabled={!session?.id}
                 key="export-current-pdf"
-                onPress={() => { closeMenu(); if (session?.id) void shareConversation(session.id, 'pdf'); }}
-                label="Chat – PDF"
+                onPress={() => { closeMenu(); if (session?.id) void saveConversation(session.id, 'pdf'); }}
+                label={supportsDirectSave() ? "Guardar chat – PDF" : "Chat – PDF"}
               />,
             ] : []),
             <Menu.Item

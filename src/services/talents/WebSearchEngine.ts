@@ -159,6 +159,7 @@ export class WebSearchEngine implements TalentEngine {
         title: h.title,
         url: h.url,
         snippet: h.snippet,
+        ...(h.publishedAt ? {publishedAt: h.publishedAt} : {}),
       })),
       summary: wrapUntrusted(formatMenu(query, budgeted)),
     };

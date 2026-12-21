@@ -68,6 +68,8 @@ import {
   voiceModeStore,
 } from '../../store';
 import {authService} from '../../services';
+import {SearxngProvider} from '../../services/search/providers/searxng';
+import {searchDiagnostics} from '../../services/search/diagnostics';
 import type {SearchProviderId} from '../../services/search/types';
 import {
   ASR_DISK_HEADROOM_FACTOR,
@@ -124,6 +126,7 @@ export const SettingsScreen: React.FC = observer(() => {
   const [showHfTokenDialog, setShowHfTokenDialog] = useState(false);
   const [showAuthSheet, setShowAuthSheet] = useState(false);
   const [showSearchKeySheet, setShowSearchKeySheet] = useState(false);
+  const [testingSearch, setTestingSearch] = useState(false);
   const [gpuSupported, setGpuSupported] = useState(false);
   const [deviceOptions, setDeviceOptions] = useState<DeviceOption[]>([]);
   const [currentBackend, setCurrentBackend] = useState<
@@ -350,6 +353,19 @@ export const SettingsScreen: React.FC = observer(() => {
   );
   const activeSearchProviderId = searchProviderStore.activeProviderId;
   const searchHasConsent = searchProviderStore.hasConsentedToSearch;
+  const diagnoseSearch = async () => {
+    if (testingSearch || !searchProviderStore.canSearch || activeSearchProviderId !== 'searxng') return;
+    setTestingSearch(true);
+    try {
+      const url = searchProviderStore.getKey('searxng');
+      const result = await searchDiagnostics(new SearxngProvider(() => url));
+      const line = (name: string, item: typeof result.search) =>
+        `${name}: ${item.ok ? 'OK' : 'Error'} (${item.ms} ms) – ${item.detail}`;
+      Alert.alert('SearXNG / Reader', [line('Search', result.search), line('Reader', result.reader)].join('\n'));
+    } finally {
+      setTestingSearch(false);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['bottom']}>
@@ -1521,6 +1537,22 @@ export const SettingsScreen: React.FC = observer(() => {
                       : l10n.settings.internetSearch.setKeyButton}
                   </Button>
                 </View>
+
+                {activeSearchProviderId === 'searxng' && (
+                  <>
+                    <Button
+                      mode="outlined"
+                      testID="search-diagnostics"
+                      loading={testingSearch}
+                      disabled={testingSearch || !searchHasConsent || !searchProviderStore.hasKey('searxng')}
+                      onPress={diagnoseSearch}>
+                      Probar conexión / Test connection
+                    </Button>
+                    <Text variant="labelSmall" style={styles.textDescription}>
+                      /web · /research · /sources · /news · /read URL
+                    </Text>
+                  </>
+                )}
 
                 {/* Result-count control */}
                 <Divider style={styles.divider} />

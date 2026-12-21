@@ -1,5 +1,9 @@
 package com.pocketpal
 
+import android.content.ContentValues
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -13,6 +17,9 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.module.annotations.ReactModule
 import com.pocketpal.specs.NativeAnswerExportSpec
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Executors
 
@@ -20,9 +27,29 @@ import java.util.concurrent.Executors
 class AnswerExportModule(context: ReactApplicationContext) : NativeAnswerExportSpec(context) {
   private val executor = Executors.newSingleThreadExecutor()
 
-  override fun render(text: String, format: String, promise: Promise) {
-    if (text.isBlank() || text.length > 200_000 || format !in listOf("png", "pdf")) {
-      promise.reject("EXPORT_LIMIT", "Empty text or export too large (maximum 200,000 characters).")
+  // Legacy callers can still render a temporary file for an explicit share.
+  override fun render(text: String, format: String, promise: Promise) =
+    export(text, format, false, promise)
+
+  override fun saveToDownloads(text: String, format: String, promise: Promise) =
+    export(text, format, true, promise)
+
+  private fun export(text: String, format: String, save: Boolean, promise: Promise) {
+    val mime = when (format) {
+      "png" -> "image/png"
+      "pdf" -> "application/pdf"
+      "md" -> "text/markdown"
+      "txt" -> "text/plain"
+      "json" -> "application/json"
+      else -> null
+    }
+    if (text.isBlank() || mime == null ||
+        (format in listOf("png", "pdf") && text.length > 200_000)) {
+      promise.reject("EXPORT_LIMIT", "Empty text, unsupported format, or graphical export too large.")
+      return
+    }
+    if (save && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+      promise.reject("EXPORT_UNSUPPORTED", "Direct saving needs Android 10 or later.")
       return
     }
     executor.execute {
@@ -30,21 +57,63 @@ class AnswerExportModule(context: ReactApplicationContext) : NativeAnswerExportS
       try {
         val dir = File(reactApplicationContext.cacheDir, "answer-exports")
         check(dir.exists() || dir.mkdirs())
-        // Keep recent files available to receiving apps; purge old exports.
         val cutoff = System.currentTimeMillis() - 24L * 60 * 60 * 1000
         dir.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.delete() }
-        val target = File(dir, "PocketPal-${UUID.randomUUID()}.$format")
+        val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())
+        val suffix = UUID.randomUUID().toString().take(8)
+        val target = File(dir, "PocketPal-$stamp-$suffix.$format")
         file = target
-        if (format == "png") renderPng(text, target) else renderPdf(text, target)
-        promise.resolve(target.absolutePath)
+        when (format) {
+          "png" -> renderPng(text, target)
+          "pdf" -> renderPdf(text, target)
+          else -> target.writeText(text, Charsets.UTF_8)
+        }
+        if (save && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+          val name = publishDownload(target, mime)
+          promise.resolve("${Environment.DIRECTORY_DOWNLOADS}/PocketPal/$name")
+        } else {
+          promise.resolve(target.absolutePath)
+        }
       } catch (error: Exception) {
         file?.delete()
         promise.reject("EXPORT_FAILED", error.message, error)
       } catch (error: OutOfMemoryError) {
         file?.delete()
         promise.reject("EXPORT_MEMORY", "Not enough memory for this export. Try PDF instead.")
+      } finally {
+        if (save) file?.delete()
       }
     }
+  }
+
+  @android.annotation.TargetApi(Build.VERSION_CODES.Q)
+  private fun publishDownload(file: File, mime: String): String {
+    val resolver = reactApplicationContext.contentResolver
+    val values = ContentValues().apply {
+      put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
+      put(MediaStore.MediaColumns.MIME_TYPE, mime)
+      put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/PocketPal/")
+      put(MediaStore.MediaColumns.IS_PENDING, 1)
+    }
+    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+      ?: error("Unable to create a Downloads file.")
+    try {
+      file.inputStream().use { input ->
+        val output = resolver.openOutputStream(uri, "w") ?: error("Unable to open Downloads file.")
+        output.use { input.copyTo(it) }
+      }
+      val published = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+      check(resolver.update(uri, published, null, null) == 1) { "Unable to finalize the file." }
+    } catch (error: Throwable) {
+      // Never leave a partially written document visible or pending.
+      runCatching { resolver.delete(uri, null, null) }
+      throw error
+    }
+    // A provider may rename a collision; return the actual filename when possible.
+    return runCatching {
+      resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
+        ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+    }.getOrNull() ?: file.name
   }
 
   private fun layout(text: String, width: Int, size: Float): StaticLayout {

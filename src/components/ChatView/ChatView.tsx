@@ -75,7 +75,7 @@ import {
   UserContext,
   L10nContext,
 } from '../../utils';
-import {answerFormats, shareAnswer} from '../../utils/answerExport';
+import {answerFormats, saveAnswer, supportsDirectSave} from '../../utils/answerExport';
 import {derivedText} from '../../utils/chat';
 import {hasVideoCapability} from '../../utils/pal-capabilities';
 
@@ -770,14 +770,14 @@ export const ChatView = observer(
 
       if (!isAuthor && selectedMessage.metadata?.copyable) {
         baseItems.push({
-          label: 'Export / Exportar',
+          label: supportsDirectSave() ? 'Guardar / Save' : 'Export / Exportar',
           disabled: false,
           submenu: answerFormats.map(format => ({
             label: format.toUpperCase(),
             onPress: () => {
               const text = derivedText(selectedMessage);
               handleMenuDismiss();
-              void shareAnswer(text, format);
+              void saveAnswer(text, format);
             },
           })),
         });

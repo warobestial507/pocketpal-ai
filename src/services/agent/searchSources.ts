@@ -1,5 +1,5 @@
 import type {WebSearchResultItem} from '../talents/types';
-import {researchTerms, relevance} from '../search/researchFocus';
+import {researchTerms, relevance, isVersionQuery} from '../search/researchFocus';
 
 /** Only source URLs returned by the actual tool enter the source footer. */
 export function safeSourceUrl(value: string): string | undefined {
@@ -21,7 +21,21 @@ export function researchTargets(hits: WebSearchResultItem[], query = ''): string
   const chosen: string[] = [];
   const domains = new Set<string>();
   const terms = researchTerms(query);
-  const ranked = [...hits].sort((a, b) => relevance(b.title + " " + b.snippet, terms) - relevance(a.title + " " + a.snippet, terms));
+  const score = (hit: WebSearchResultItem) => {
+    const url = safeSourceUrl(hit.url);
+    if (!url) return -100;
+    const parsed = new URL(url);
+    const base = relevance(hit.title, terms) * 3 + relevance(hit.snippet, terms);
+    // Specific release/download pages are usually more useful than landing pages.
+    // This is a ranking preference, not an assertion of official ownership.
+    const version = isVersionQuery(query);
+    const path = parsed.pathname.toLowerCase();
+    const specific = /(?:download|release|changelog|announc|version|descarga)/.test(path)
+      ? (path.split('/').filter(Boolean).length >= 2 ? 3 : 1) : 0;
+    const evidence = /\b\d+\.\d+(?:\.\d+)?\b/.test(hit.title + ' ' + hit.snippet) ? 2 : 0;
+    return base + (version ? specific + evidence : 0);
+  };
+  const ranked = [...hits].sort((a, b) => score(b) - score(a));
   for (const hit of ranked) {
     const url = safeSourceUrl(hit.url);
     if (!url) {
@@ -60,4 +74,20 @@ export function sourceFooter(
   return '\n\n**Fuentes recuperadas por PocketPal (no equivalen a verificación independiente):**\n' +
     lines.join('\n') +
     (research && read.size === 0 ? '\n\nNo se pudieron recuperar páginas; solo hay fragmentos de búsqueda.' : '');
+}
+
+/** Direct retrieval output: no model inference and no links invented by the model. */
+export function sourcesOnlyAnswer(hits: WebSearchResultItem[]): string {
+  // Remove markdown control characters and neutralize markup from remote strings.
+  const plain = (text: string) => text.replace(/[<>]/g, '').replace(/[\[\]()*_`#!~]/g, '').replace(/https?:\/\//gi, '').replace(/\s+/g, ' ').trim();
+  const rows = hits.flatMap(hit => {
+    const url = safeSourceUrl(hit.url);
+    if (!url) return [];
+    const date = hit.publishedAt && /^\d{4}-\d{2}-\d{2}(?:T|$)/.test(hit.publishedAt)
+      ? ' — fecha reportada: ' + hit.publishedAt.slice(0, 10) : '';
+    return [`**${plain(hit.title) || new URL(url).hostname}**${date}\n${plain(hit.snippet)}\n<${url}>`];
+  });
+  return rows.length
+    ? '**Resultados recuperados (sin síntesis del modelo ni verificación independiente)**\n\n' + rows.join('\n\n')
+    : 'No hay resultados utilizables.';
 }

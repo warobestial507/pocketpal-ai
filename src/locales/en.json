@@ -974,8 +974,8 @@
         "render_html": "Render HTML documents inline in chat",
         "calculate": "Evaluate mathematical expressions",
         "datetime": "Get the current date and time",
-        "web_search": "Search the internet for current information (requires API key in Settings)",
-        "read_url": "Read the full content of a web page (requires API key in Settings)"
+        "web_search": "Search the internet for current information (configure a provider in Settings)",
+        "read_url": "Retrieve readable page excerpts (configure a provider in Settings)"
       },
       "greeting": {
         "sectionLabel": "Greeting",
